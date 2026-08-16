@@ -3,7 +3,15 @@
 # The persona is the complete system prompt, so global identity, Web orientation,
 # tool guidance, and later assembly listeners cannot add prompt text. Runtime
 # context snapshots are suppressed for this preset, and the model composes only
-# persistent `bash` and `str_replace_editor`. Context compaction is absent.
+# two tools, a shell tool and `str_replace_editor`. Context compaction is absent.
+#
+# The shell tool is platform-split exactly like the base bundle's
+# tool-bash/tool-pwsh rows: POSIX composes a persistent `bash` (PTY-backed);
+# Windows composes per-call `pwsh`. The persistent PTY seam's process
+# inspector is POSIX-only (subprocess-local createProcessInspector), so
+# mounting it on win32 fails every command with "subprocess-local: terminal
+# inspection is unsupported on platform win32" — the split below is the
+# existing Windows-capable wiring, not a new mechanism.
 
 - id: persona
   name: '@deepseek-ai/dsh-persona'
@@ -15,6 +23,8 @@
 # The PTY registry is an agent-owned service, so it lives in an entry-local
 # realm. The backend still consumes the host sandbox policy and subprocess
 # implementation, while the tool registers into this agent's scoped catalog.
+# The PTY rows are win32-disabled: Windows has no persistent-shell backend
+# in this preset (its persistent bash tool would only ever fail).
 - id: persistent-shell
   name: cordis:group
   group: true
@@ -23,14 +33,17 @@
   config:
     - id: pty
       name: '@deepseek-ai/dsh-terminal'
+      disabled: !!js process.platform === 'win32'
 
     - id: terminal-bash
       name: '@deepseek-ai/dsh-terminal-bash'
+      disabled: !!js process.platform === 'win32'
       config:
         timeoutMs: 300000
 
     - id: persistent-bash
       name: '@deepseek-ai/dsh-tool-bash-persistent'
+      disabled: !!js process.platform === 'win32'
       config:
         timeoutMs: 300000
         description: |-
@@ -42,6 +55,13 @@
           * To inspect a particular line range of a file, e.g. lines 10-25, try 'sed -n 10,25p /path/to/the/file'.
           * Please avoid commands that may produce a very large amount of output.
           * Please run long lived commands in the background, e.g. 'sleep 10 &' or start a server in the background.
+
+# The Windows half of the split: per-call PowerShell over the host's
+# pwsh-local/pwsh-sandbox executor (same shape as the `tool-pwsh` row in the
+# standard/code/cordis presets).
+- id: tool-pwsh
+  name: '@deepseek-ai/dsh-tool-pwsh'
+  disabled: !!js process.platform !== 'win32'
 
 # The bare local filesystem shadows the host's sandboxed provider only for this
 # preset. The editor shares that realm and requires absolute paths.
