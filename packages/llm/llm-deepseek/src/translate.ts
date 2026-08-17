@@ -156,8 +156,13 @@ export async function* translate(payloads: AsyncIterable<string>): AsyncGenerato
           toolBlocks.set(call.index, block)
           yield { type: 'block-start', index: block.index, blockType: 'tool-call' }
         }
-        if (call.id !== undefined) block.callId = call.id
-        if (call.function?.name !== undefined) block.name = call.function.name
+        // Treat explicit `null` as absence: some endpoints (e.g. OCGO's
+        // opencode.ai/zen/go/v1) fill argument-fragment chunks with
+        // `id: null` / `function.name: null` instead of omitting them;
+        // overwriting the first chunk's callId/name with null would blank the
+        // assembled block before `block-end`.
+        if (call.id != null) block.callId = call.id
+        if (call.function?.name != null) block.name = call.function.name
         const fragment = call.function?.arguments ?? ''
         block.text += fragment
         yield {

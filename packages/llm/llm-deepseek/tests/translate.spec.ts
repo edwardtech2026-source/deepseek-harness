@@ -347,4 +347,25 @@ describe('translate: defensive tool-call branches', () => {
     )))
     expect(chunks[1]).toEqual({ type: 'tool-call-delta', index: 0, id: 'c', argumentsDelta: '' })
   })
+
+  it('keeps the first chunk name/id when fragment chunks carry explicit nulls (OCGO live shape)', async () => {
+    // Live opencode.ai/zen/go/v1 capture: the first tool-call delta carries
+    // `id` + `function.name`, then argument-fragment deltas repeat the same
+    // index with explicit `id: null` / `function.name: null` (not omitted).
+    // A `!== undefined` guard treats those nulls as present and blanks the
+    // accumulated callId/name before `block-end` → `unknown tool ""`.
+    const chunks = await collect(translate(feed(
+      firstChunk,
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_x', type: 'function', function: { name: 'pwsh', arguments: '' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: null, function: { name: null, arguments: '{"com' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: null, function: { name: null, arguments: 'mand": "Get-Location"}' } }] } }] },
+      { choices: [{ delta: { content: '' }, finish_reason: 'tool_calls' }] },
+      DONE,
+    )))
+    expect(chunks).toContainEqual({
+      type: 'block-end',
+      index: 0,
+      block: { type: 'tool-call', id: 'call_x', name: 'pwsh', arguments: '{"command": "Get-Location"}' },
+    })
+  })
 })
